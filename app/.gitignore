@@ -1,1 +1,10 @@
 /build
+.dart_tool/
+.flutter-plugins*
+.idea/
+/coverage/
+lib/l10n/generated/
+mock/*.sqlite*
+__pycache__/
+*.pyc
+*.log

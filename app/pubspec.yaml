@@ -1,0 +1,31 @@
+name: flutter_lab3
+description: Лабораторная №3 — клиент каналов.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.2.1 <4.0.0'
+  flutter: ">=3.16.1"
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  http: ^1.1.0
+  flutter_secure_storage: ^9.2.4
+  shared_preferences: 2.2.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+flutter:
+  generate: true
+  uses-material-design: true
+  fonts:
+    - family: LabRoboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
