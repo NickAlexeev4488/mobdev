@@ -1,5 +1,5 @@
 name: flutter_lab3
-description: Лабораторная №3 — клиент каналов.
+description: Лабораторная №4 — каналы, кэш и очередь сообщений.
 publish_to: none
 version: 1.0.0+1
 environment:

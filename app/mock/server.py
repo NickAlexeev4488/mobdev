@@ -87,6 +87,15 @@ class Store:
 
     def control(self, cmd):
         with self.lock:
+            if cmd.startswith("msg "):
+                parts = cmd.split(maxsplit=3)
+                if len(parts) != 4 or parts[1] not in {c['id'] for c in CHANNELS} or parts[2] not in USERS:
+                    return "msg lobby|gallery|ideas demo|guest|alice|bob text"
+                _, channel, user, text = parts
+                self.db.execute("INSERT INTO messages(channel,author,createdAt,text) VALUES(?,?,?,?)",
+                                (channel, user, now(), text))
+                self.db.commit()
+                return "OK"
             if cmd == "reset": self.mode.clear()
             elif cmd == "expire":
                 self.db.execute("DELETE FROM sessions")
@@ -94,7 +103,7 @@ class Store:
             elif cmd == "stats": return json.dumps(self.count, ensure_ascii=False)
             elif cmd in ("offline","lost","delay","empty","error","image-error"):
                 self.mode.add(cmd)
-            else: return "offline | lost | delay | empty | error | image-error | expire | stats | reset"
+            else: return "msg gallery bob Hello | offline | lost | delay | empty | error | image-error | expire | stats | reset"
         return "OK"
 
 def service(store):
@@ -151,7 +160,10 @@ def service(store):
                     rec = store.db.execute("SELECT user FROM sessions WHERE digest=?",(self.digest(header[7:]),)).fetchone() if header.startswith("Bearer ") else None
                     if not rec: self.reply(401); return
                     if method == "GET" and path == "/channels":
-                        self.reply(200,[] if "empty" in modes else CHANNELS); return
+                        tips = dict(store.db.execute("SELECT channel, MAX(id) FROM messages GROUP BY channel"))
+                        self.reply(200, [] if "empty" in modes else
+                                   [dict(c, latestId=tips.get(c["id"], 0)) for c in CHANNELS])
+                        return
                     if method == "GET" and path in ("/thumb/hills.png","/img/hills.png"):
                         if "image-error" in store.mode:
                             store.mode.discard("image-error"); self.reply(503); return

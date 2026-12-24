@@ -13,7 +13,8 @@ class Session {
 }
 
 class Channel {
-  const Channel(this.id, this.name, this.description);
+  const Channel(this.id, this.name, this.description, [this.latestId]);
+  final int? latestId;
   final String id;
   final String name;
   final String description;
@@ -22,7 +23,15 @@ class Channel {
         json['id'] as String,
         json['name'] as String,
         json['description'] as String? ?? '',
+        json['latestId'] as int?,
       );
+
+  Json toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'latestId': latestId
+      };
 }
 
 class Message {
@@ -39,6 +48,14 @@ class Message {
   final DateTime time;
   final String? text;
   final String? image;
+
+  Json toJson() => {
+        'id': id,
+        'author': author,
+        'createdAt': time.toIso8601String(),
+        'text': text,
+        'image': image
+      };
 
   factory Message.fromJson(Json json) => Message(
         id: json['id'] as int,
@@ -63,7 +80,7 @@ class MessagePage {
       );
 }
 
-enum Delivery { sending, sent, unconfirmed }
+enum Delivery { queued, sending, sent, unconfirmed }
 
 class Outgoing {
   const Outgoing(this.key, this.text, this.revision, this.status);
@@ -75,14 +92,15 @@ class Outgoing {
 
   Outgoing withStatus(Delivery value) => Outgoing(key, text, revision, value);
 
-  Json toJson() => {'id': key, 'text': text, 'revision': revision};
+  Json toJson() =>
+      {'id': key, 'text': text, 'revision': revision, 'status': status.name};
 
   // Незавершённый запрос после перезапуска нельзя считать доставленным.
   factory Outgoing.restore(Json json) => Outgoing(
         json['id'] as String,
         json['text'] as String,
         json['revision'] as int? ?? -1,
-        Delivery.unconfirmed,
+        json['status'] == 'queued' ? Delivery.queued : Delivery.unconfirmed,
       );
 }
 
@@ -91,15 +109,29 @@ class LocalData {
     this.drafts = const {},
     this.revisions = const {},
     this.outbox = const {},
+    this.channels,
+    this.feeds = const {},
+    this.thumbnails = const {},
+    this.notifications = false,
   });
 
   final Map<String, String> drafts;
   final Map<String, int> revisions;
   final Map<String, List<Outgoing>> outbox;
+  final List<Channel>? channels;
+  final Map<String, Json> feeds;
+  final Map<String, String> thumbnails;
+  final bool notifications;
 
   factory LocalData.decode(String value) {
     final json = jsonDecode(value) as Json;
     return LocalData(
+      channels: (json['channels'] as List?)
+          ?.map((e) => Channel.fromJson(e as Json))
+          .toList(),
+      feeds: Map<String, Json>.from(json['feeds'] as Map? ?? {}),
+      thumbnails: Map<String, String>.from(json['thumbnails'] as Map? ?? {}),
+      notifications: json['notifications'] == true,
       drafts: Map<String, String>.from(json['drafts'] as Map),
       revisions: Map<String, int>.from(json['revisions'] as Map? ?? {}),
       outbox: (json['outbox'] as Json).map(
@@ -112,6 +144,10 @@ class LocalData {
   }
 
   String encode() => jsonEncode({
+        'channels': channels?.map((c) => c.toJson()).toList(),
+        'feeds': feeds,
+        'thumbnails': thumbnails,
+        'notifications': notifications,
         'drafts': drafts,
         'revisions': revisions,
         'outbox': outbox.map(

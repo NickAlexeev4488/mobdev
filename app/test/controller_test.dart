@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('9. Черновики alice и bob в одном канале хранятся отдельно', () async {
     SharedPreferences.setMockInitialValues({});
     final store = PlatformLocalStore();

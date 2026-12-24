@@ -34,6 +34,13 @@ class MockTest(unittest.TestCase):
         for message in messages[4:]:
             self.assertNotRegex(message["text"], r" · [0-9]+$")
 
+    def test_incoming(self):
+        cursor = self.call('/channels')[1]['latestId']
+        self.assertEqual(self.state.control('msg gallery bob Hello world'), 'OK')
+        page = self.call('/channels/gallery/messages?after=' + str(cursor))['messages']
+        self.assertEqual([(m['author'], m['text']) for m in page], [('bob', 'Hello world')])
+        self.assertEqual(self.call('/channels')[1]['latestId'], page[0]['id'])
+
     def test_auth_channels_and_expiry(self):
         with self.assertRaises(HTTPError) as err: self.call("/login",{"user":"demo","password":"bad"})
         self.assertEqual(err.exception.code,401)

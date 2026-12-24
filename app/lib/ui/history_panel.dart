@@ -37,7 +37,50 @@ class _HistoryPanelState extends State<HistoryPanel> {
       ..addListener(rememberPosition);
   }
 
-  void rememberPosition() => feed.scrollOffset = scroll.offset;
+  void rememberPosition() {
+    feed.scrollOffset = scroll.offset;
+    if (scroll.offset > 1) {
+      feed.ceiling ??= feed.messages.firstOrNull?.id;
+    } else if (feed.ceiling != null) {
+      setState(() => feed.ceiling = null);
+    }
+  }
+
+  void checkRead() {
+    if (!mounted ||
+        !scroll.hasClients ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    feed.scrollOffset = scroll.offset;
+    if (scroll.offset <= 1) model.markRead(channel);
+  }
+
+  Future<void> editQueued(Outgoing item) async {
+    final s = context.strings;
+    var text = item.text;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.editQueued),
+        scrollable: true,
+        content: TextFormField(
+            initialValue: text,
+            autofocus: true,
+            maxLines: 3,
+            onChanged: (v) => text = v),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+          FilledButton(
+              onPressed: () {
+                if (text.trim().isNotEmpty) Navigator.pop(context, text);
+              },
+              child: Text(s.save)),
+        ],
+      ),
+    );
+    if (mounted && value != null) model.updateQueued(channel, item.key, value);
+  }
+
   @override
   void didUpdateWidget(HistoryPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -88,8 +131,22 @@ class _HistoryPanelState extends State<HistoryPanel> {
             Text(item.text),
             Semantics(
                 liveRegion: true,
-                child: Text(pending ? s.sending : s.sendUnknown)),
-            if (!pending)
+                child: Text(pending
+                    ? s.sending
+                    : item.status == Delivery.queued
+                        ? s.queued
+                        : s.sendUnknown)),
+            if (item.status == Delivery.queued)
+              Wrap(children: [
+                TextButton(
+                    onPressed: () => editQueued(item),
+                    child: Text(s.editQueued)),
+                TextButton(
+                    onPressed: () => model.removeOutgoing(channel, item.key),
+                    child: Text(s.cancelQueued)),
+              ]),
+            if (item.status == Delivery.unconfirmed) ...[
+              Text(s.checkHistory),
               Wrap(children: [
                 TextButton(
                     onPressed: feed.sending ? null : () => confirmRetry(item),
@@ -100,7 +157,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
                       focus.requestFocus();
                     },
                     child: Text(s.editDraft)),
+                TextButton(
+                    onPressed: () => model.removeOutgoing(channel, item.key),
+                    child: Text(s.removeLocal)),
               ]),
+            ],
           ]),
         ));
   }
@@ -137,6 +198,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   Widget history() {
     final s = context.strings;
     final out = feed.outgoing, received = feed.messages;
+    if (feed.ceiling != null) received.removeWhere((m) => m.id > feed.ceiling!);
     final rows = out.length + received.length;
     return ListView.builder(
       key: ValueKey('history-$channel'),
@@ -150,10 +212,6 @@ class _HistoryPanelState extends State<HistoryPanel> {
         if (index < rows) return bubble(received[index - out.length]);
         return Column(children: [
           if (feed.loadingOlder || feed.loading) const Busy(small: true),
-          if (feed.error case final err?)
-            Notice(
-                message: errorText(context, err),
-                retry: () => model.refresh(channel)),
           if (feed.olderError != null)
             Notice(message: s.olderError, retry: () => model.older(channel))
           else if (feed.before != null && !feed.loadingOlder)
@@ -172,8 +230,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
-    final canSend = !feed.sending &&
-        !model.hasUnconfirmedDraft(channel) &&
+    if (feed.unread > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => checkRead());
+    }
+    final canSend = !model.hasUnconfirmedDraft(channel) &&
         model.draft(channel).trim().isNotEmpty;
     return LayoutBuilder(builder: (context, box) {
       final short = box.maxHeight < 250;
@@ -190,14 +250,42 @@ class _HistoryPanelState extends State<HistoryPanel> {
                 tooltip: s.refresh,
                 onPressed: feed.loading || feed.loadingOlder
                     ? null
-                    : () => model.refresh(channel),
+                    : model.loadChannels,
                 icon: const Icon(Icons.refresh)),
             IconButton(
                 tooltip: s.closeChat,
                 onPressed: model.closeChat,
                 icon: const Icon(Icons.close)),
           ]),
-        Expanded(child: history()),
+        if (!short && (feed.error != null || model.storageError))
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * 0.3),
+            child: SingleChildScrollView(
+                child: Notice(
+              message: model.storageError
+                  ? s.localError
+                  : feed.initialized
+                      ? s.cached
+                      : s.notLoaded,
+              retry: model.loadChannels,
+            )),
+          ),
+        Expanded(
+            child: Stack(children: [
+          Positioned.fill(child: history()),
+          if (feed.ceiling != null &&
+              (feed.messages.firstOrNull?.id ?? 0) > feed.ceiling!)
+            Align(
+                alignment: Alignment.bottomCenter,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.arrow_downward),
+                  label: Text(s.newMessages),
+                  onPressed: () {
+                    scroll.jumpTo(0);
+                    setState(() => feed.ceiling = null);
+                  },
+                )),
+        ])),
         ConstrainedBox(
           constraints:
               BoxConstraints(maxHeight: box.maxHeight * (short ? 0.8 : 0.45)),

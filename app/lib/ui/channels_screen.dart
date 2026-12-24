@@ -41,10 +41,22 @@ class ChannelsScreen extends StatelessWidget {
                 onPressed: model.feed(selected.id).loading ||
                         model.feed(selected.id).loadingOlder
                     ? null
-                    : () => model.refresh(selected.id),
+                    : model.loadChannels,
                 icon: const Icon(Icons.refresh),
               )
             else ...[
+              IconButton(
+                tooltip: model.notifications ? s.disableAlerts : s.enableAlerts,
+                icon: Icon(model.notifications
+                    ? Icons.notifications_active
+                    : Icons.notifications_none),
+                onPressed: () async {
+                  if (!await model.toggleAlerts() && context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(s.deniedAlerts)));
+                  }
+                },
+              ),
               IconButton(
                 tooltip: s.refresh,
                 onPressed: model.channelsLoading ? null : model.loadChannels,
@@ -63,7 +75,7 @@ class ChannelsScreen extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final sidebar = wide
-                  ? (constraints.maxWidth * 0.34).clamp(146.0, 320.0).toDouble()
+                  ? (constraints.maxWidth * 0.34).clamp(206.0, 320.0).toDouble()
                   : showList
                       ? constraints.maxWidth
                       : 0.0;
@@ -127,7 +139,9 @@ class _ChannelList extends StatelessWidget {
           if (model.storageError) Notice(message: s.localError),
           if (model.channelsError case final error?)
             Notice(
-                message: errorText(context, error), retry: model.loadChannels),
+                message:
+                    model.channelsLoaded ? s.cached : errorText(context, error),
+                retry: model.loadChannels),
           if (model.channelsLoading)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -147,12 +161,27 @@ class _ChannelList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                minLeadingWidth: 24,
+                horizontalTitleGap: 10,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
                 selected: showSelection && model.selected?.id == channel.id,
                 selectedTileColor: colors.primaryContainer,
-                leading: const Icon(Icons.tag),
-                title: Text(channel.name),
+                leading: Badge(
+                  isLabelVisible: model.feed(channel.id).unread > 0,
+                  label: Text('${model.feed(channel.id).unread}'),
+                  child: const Icon(Icons.tag),
+                ),
+                trailing: IconButton(
+                  tooltip: model.feed(channel.id).muted ? s.unmute : s.mute,
+                  icon: Icon(model.feed(channel.id).muted
+                      ? Icons.notifications_off_outlined
+                      : Icons.notifications_outlined),
+                  onPressed: () => model.toggleMute(channel.id),
+                ),
+                title: Text(channel.name,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
                   model.draft(channel.id).trim().isNotEmpty
                       ? s.draftMarker

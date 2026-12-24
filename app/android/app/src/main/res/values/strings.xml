@@ -1,1 +1,5 @@
-<resources><string name="app_name">Каналы</string></resources>
+<resources>
+    <string name="app_name">Каналы 4</string>
+    <string name="messages">Сообщения в каналах</string>
+    <string name="new_count">Новых сообщений — %1$d</string>
+</resources>

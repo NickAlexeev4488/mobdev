@@ -25,6 +25,12 @@ class _ChatPictureState extends State<ChatPicture> {
     data = widget.model.picture(widget.name, full: widget.full);
   }
 
+  @override
+  void didUpdateWidget(ChatPicture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.full) data = widget.model.picture(widget.name, full: false);
+  }
+
   void retry() => setState(() {
         data =
             widget.model.picture(widget.name, full: widget.full, retry: true);
@@ -54,7 +60,8 @@ class _ChatPictureState extends State<ChatPicture> {
   Widget build(BuildContext context) {
     final s = context.strings;
     Widget failure() => SingleChildScrollView(
-        child: Notice(message: s.imageError, retry: retry));
+        child: Notice(
+            message: widget.full ? s.fullOffline : s.imageError, retry: retry));
     final content = FutureBuilder<Uint8List>(
         future: data,
         builder: (context, snap) {

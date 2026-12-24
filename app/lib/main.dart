@@ -39,7 +39,8 @@ class ChannelsApp extends StatefulWidget {
   State<ChannelsApp> createState() => _ChannelsAppState();
 }
 
-class _ChannelsAppState extends State<ChannelsApp> {
+class _ChannelsAppState extends State<ChannelsApp> with WidgetsBindingObserver {
+  Timer? _timer;
   final _navigator = GlobalKey<NavigatorState>();
   bool _wasSignedIn = false;
 
@@ -49,7 +50,31 @@ class _ChannelsAppState extends State<ChannelsApp> {
   void initState() {
     super.initState();
     model.addListener(_sessionChanged);
+    WidgetsBinding.instance.addObserver(this);
+    _schedule();
+    unawaited(model.alerts.listen((user, id) {
+      if (!mounted) return;
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+      model.tapped(user, id);
+    }));
     unawaited(model.restore());
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    if (model.foreground) {
+      _timer = Timer.periodic(
+          const Duration(seconds: 30), (_) => model.loadChannels());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == model.foreground) return;
+    model.foreground = active;
+    _schedule();
+    if (active) unawaited(model.loadChannels());
   }
 
   void _sessionChanged() {
@@ -63,34 +88,38 @@ class _ChannelsAppState extends State<ChannelsApp> {
 
   @override
   void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    model.alerts.detach();
     model.removeListener(_sessionChanged);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    navigatorKey: _navigator,
-    debugShowCheckedModeBanner: false,
-    onGenerateTitle: (context) => context.strings.appTitle,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'LabRoboto',
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F7164)),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-    ),
-    home: ListenableBuilder(
-      listenable: model,
-      builder: (context, _) {
-        if (model.restoring) {
-          return const Scaffold(body: Center(child: Busy()));
-        }
-        if (model.session == null) return LoginScreen(model: model);
-        return ChannelsScreen(key: ValueKey(model.session!.user), model: model);
-      },
-    ),
-  );
+        navigatorKey: _navigator,
+        debugShowCheckedModeBanner: false,
+        onGenerateTitle: (context) => context.strings.appTitle,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: ThemeData(
+          useMaterial3: true,
+          fontFamily: 'LabRoboto',
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F7164)),
+          inputDecorationTheme: const InputDecorationTheme(
+            border: OutlineInputBorder(),
+          ),
+        ),
+        home: ListenableBuilder(
+          listenable: model,
+          builder: (context, _) {
+            if (model.restoring) {
+              return const Scaffold(body: Center(child: Busy()));
+            }
+            if (model.session == null) return LoginScreen(model: model);
+            return ChannelsScreen(
+                key: ValueKey(model.session!.user), model: model);
+          },
+        ),
+      );
 }
